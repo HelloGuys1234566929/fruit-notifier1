@@ -1,5 +1,6 @@
 local local_player = game.Players.LocalPlayer
 local notifier = local_player.PlayerGui:WaitForChild("Main"):WaitForChild("[OLD]Radar")
+local TweenService = game:GetService("TweenService")
 
 -- Displays text on the same label that we use to locate fruits (notifier)
 
@@ -58,6 +59,55 @@ local Translations = {
 local userLocale = string.lower(game:GetService("LocalizationService").RobloxLocaleId)
 local t = Translations[userLocale] or Translations["en-us"]
 
+-- Top-Left Floating Status Notification with smooth fade out
+local function showTopLeftBanner(message, isEnabled)
+	local mainGui = local_player.PlayerGui:WaitForChild("Main")
+	
+	-- Clear old banner if one exists
+	if mainGui:FindFirstChild("NotifierStatusBanner") then
+		mainGui.NotifierStatusBanner:Destroy()
+	end
+
+	local banner = Instance.new("TextLabel")
+	banner.Name = "NotifierStatusBanner"
+	banner.Parent = mainGui
+	
+	-- Visual styling
+	banner.AnchorPoint = Vector2.new(0, 0)
+	banner.Position = UDim2.new(0.02, 0, 0.05, 0) -- Top-Left corner
+	banner.Size = UDim2.new(0, 260, 0, 35)
+	banner.BackgroundTransparency = 0.3
+	banner.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+	banner.BorderSizePixel = 0
+	
+	-- Green checkmark for ON/ON-LOAD, Red X for OFF
+	local prefix = isEnabled and "✓ " or "✗ "
+	banner.Text = prefix .. message
+	banner.TextColor3 = isEnabled and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(255, 80, 80)
+	banner.TextSize = 14
+	banner.Font = Enum.Font.SourceSansBold
+	banner.TextTransparency = 0
+	
+	local corner = Instance.new("UICorner", banner)
+	corner.CornerRadius = UDim.new(0, 8)
+
+	-- Wait 3 seconds, then smoothly fade out over 1 second
+	task.spawn(function()
+		task.wait(3)
+		
+		local fadeInfo = TweenInfo.new(1, Enum.EasingStyle.Linear)
+		local fadeTween = TweenService:Create(banner, fadeInfo, {
+			TextTransparency = 1,
+			BackgroundTransparency = 1
+		})
+		
+		fadeTween:Play()
+		fadeTween.Completed:Connect(function()
+			banner:Destroy()
+		end)
+	end)
+end
+
 local function showText(text, time)
 	notifier.Text = text
 	notifier.Visible = true
@@ -82,7 +132,6 @@ end
 
 -- Little colored dot (green = on / red = off)
 local function createLed()
-	-- The Blox Fruits twitter image button at the right
 	local twitter_button = local_player.PlayerGui.Main.Code
 	if twitter_button:FindFirstChild("NotifierLed") then
 		twitter_button.NotifierLed:Destroy()
@@ -99,7 +148,6 @@ local function createLed()
 	local border = Instance.new("UICorner", led)
 	border.CornerRadius = UDim.new(1)
 	
-	-- Shows/hides the led when twitter image button is clicked
 	twitter_button.Activated:Connect(function()
 		led.Visible = not led.Visible
 	end)
@@ -109,26 +157,22 @@ end
 
 -- Switch to turn the notifier on/off
 local function createSwitch()
-	-- The Blox Fruits settings image button at the right
 	local settings_button = local_player.PlayerGui.Main.Settings
 	if settings_button:FindFirstChild("NotifierSwitch") then
 		settings_button.NotifierSwitch:Destroy()
 	end
 	
-	-- Creates the notifier switch by making a copy of an existent Blox Fruits switch
 	local switch = settings_button.DmgCounterButton:Clone()
 	
-	-- Applied translations for Switch label and text
 	switch.Notify.Text = t.switchNotify
 	switch.TextLabel.Text = t.notifierOff
 
-	switch.Position = UDim2.new(-1.2, 0, -4.03, 0) -- Above counter switch
-	switch.Size = UDim2.new(5, 0, 0.8, 0) -- Similar size to other switches
+	switch.Position = UDim2.new(-1.2, 0, -4.03, 0)
+	switch.Size = UDim2.new(5, 0, 0.8, 0)
 	switch.Name = "NotifierSwitch"
 	
 	switch.Parent = settings_button
 	
-	-- Shows/hides the switch when settings image button is clicked
 	settings_button.Activated:Connect(function()
 		switch.Visible = not switch.Visible
 	end)
@@ -136,24 +180,19 @@ local function createSwitch()
 	return switch
 end
 
--- To store the connection, so after we can disconnect on switch click (also used to check switch state)
 local workspace_connection
 
 -- To be called when a fruit spawns
 local function enableNotifier(fruit)
 	local fruit_name = t.defaultFruit
-
-	-- Fruit hasn't a position but its children do
 	local fruit_child = fruit:WaitForChild("Handle")
 
-	-- The MeshPart is a child of the fruit and the name is like Meshes/fruitsname_34
 	for _, descendant in ipairs(fruit:GetChildren()) do
 		if descendant:IsA("MeshPart") and string.sub(descendant.Name, 1, 7) == "Meshes/" then
 			local i = string.find(descendant.Name, '_')
 
 			fruit_name = string.sub(descendant.Name, 8, i - 1)
 
-			-- Fixing some names
 			if string.lower(fruit_name) == "magu" then
 				fruit_name = "Magma"
 			elseif string.lower(fruit_name) == "smouke" then
@@ -162,9 +201,7 @@ local function enableNotifier(fruit)
 				fruit_name = "Quake"
 			end
 
-			fruit_name = fruit_name:gsub("%d+", '') -- Removes numbers from string
-			
-			-- Applied string formatting with fruitPrefix translation key
+			fruit_name = fruit_name:gsub("%d+", '')
 			fruit_name = string.format(t.fruitPrefix, fruit_name:gsub("^%l", string.upper))
 			break
 		end
@@ -174,11 +211,8 @@ local function enableNotifier(fruit)
 	notifier.Visible = true
 	local fruit_alive = true
 
-	-- Keeps updating the distance if fruit is alive and switch is on
 	while fruit_alive and workspace_connection do
 		local distance = math.floor((local_player.Character:WaitForChild("UpperTorso").Position - fruit_child.Position).Magnitude * 0.15)
-		
-		-- Applied string formatting with fruitFound translation key
 		notifier.Text = string.format(t.fruitFound, fruit_name, distance)
 
 		task.wait(0.2)
@@ -195,29 +229,26 @@ local led = createLed()
 local switch = createSwitch()
 
 local function onSwitchClick()
-	-- Enables/disables the workspace connection listening for children added 
-	if workspace_connection then -- check if we are connected
+	if workspace_connection then
 		workspace_connection:Disconnect()
 		workspace_connection = nil
 		
 		led.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
 
 		switch.TextLabel.Text = t.notifierOff
-		showText(t.notifierDisabled, 2)
-	else -- if the connection does not exist
+		showTopLeftBanner(t.notifierDisabled, false) -- Shows red X top-left alert
+	else
 		led.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
 		
 		switch.TextLabel.Text = t.notifierOn
-		showText(t.notifierEnabled, 2)
+		showTopLeftBanner(t.notifierEnabled, true) -- Shows green ✓ top-left alert
 
-		-- Connect the event and start listening
 		workspace_connection = workspace.ChildAdded:Connect(function(child)
 			if child.Name == "Fruit " then
 				task.spawn(enableNotifier, child)
 			end
 		end)
 
-		-- Look for an already spawned fruit
 		local fruit = workspace:FindFirstChild("Fruit ")
 
 		if fruit then
@@ -226,10 +257,11 @@ local function onSwitchClick()
 	end
 end
 
-showText(t.scriptEnabled, 3)
+-- Show top-left banner on startup
+showTopLeftBanner(t.scriptEnabled, true)
 
 -- Enables the notifier on startup by simulating a switch click
 onSwitchClick()
 
 -- Enables/disables the notifier when notifier switch is clicked
-switch.Activated:Connect(onSwitchClick))()
+switch.Activated:Connect(onSwitchClick)
